@@ -55,7 +55,30 @@ wait_for_clamav() {
     fi
 }
 
+# Load Docker Swarm secrets: /run/secrets/storage_<name> → env var <NAME>
+load_secrets() {
+    for secret_file in /run/secrets/storage_*; do
+        [ -f "$secret_file" ] || continue
+        var_name=$(basename "$secret_file" | sed 's/^storage_//' | tr '[:lower:]' '[:upper:]')
+        val=$(cat "$secret_file")
+        export "$var_name=$val"
+    done
+}
+
+# Build MONGODB_URI from parts if secret storage_mongodb_password is present
+# and MONGODB_URI is not already set (e.g. overridden by env).
+build_mongodb_uri() {
+    if [ -z "$MONGODB_URI" ] && [ -n "$MONGODB_PASSWORD" ]; then
+        host="${MONGODB_HOST:-mongodb}"
+        port="${MONGODB_PORT:-27017}"
+        db="${MONGODB_DATABASE:-storage_service}"
+        export MONGODB_URI="mongodb://admin:${MONGODB_PASSWORD}@${host}:${port}/${db}?authSource=admin"
+    fi
+}
+
 # Main
+load_secrets
+build_mongodb_uri
 wait_for_mongodb
 wait_for_clamav
 

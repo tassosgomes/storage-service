@@ -1,0 +1,166 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    networks:
+      - storage-net
+    volumes:
+      - mongodb-data:/data/db
+    secrets:
+      - storage_mongodb_password
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/storage_mongodb_password
+      MONGO_INITDB_DATABASE: storage_service
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      mode: replicated
+      replicas: 1
+      update_config:
+        parallelism: 1
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 5
+        window: 120s
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+        limits:
+          cpus: "1.00"
+          memory: 512M
+      labels:
+        br.tasso.service: storage-mongodb
+
+  clamav:
+    image: clamav/clamav:stable
+    networks:
+      - storage-net
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    deploy:
+      mode: replicated
+      replicas: 1
+      update_config:
+        parallelism: 1
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: on-failure
+        delay: 30s
+        max_attempts: 5
+        window: 300s
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+        limits:
+          cpus: "1.00"
+          memory: 1G
+      labels:
+        br.tasso.service: storage-clamav
+
+  api:
+    image: ${STORAGE_IMAGE:-tassosgomes/storage:0.1.0}
+    networks:
+      - storage-net
+      - traefik-public
+    secrets:
+      - storage_mongodb_password
+      - storage_s3_access_key_id
+      - storage_s3_secret_access_key
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      SERVER_PORT: 8080
+      SERVER_READ_TIMEOUT: ${SERVER_READ_TIMEOUT:-30s}
+      SERVER_WRITE_TIMEOUT: ${SERVER_WRITE_TIMEOUT:-30s}
+      SERVER_IDLE_TIMEOUT: ${SERVER_IDLE_TIMEOUT:-120s}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:?AUTH_JWKS_URL is required}
+      AUTH_EXPECTED_SCOPES: ${AUTH_EXPECTED_SCOPES:-storage:read,storage:write,storage:delete}
+      # MONGODB_URI is built by the entrypoint from MONGODB_PASSWORD (secret) + these vars:
+      MONGODB_HOST: mongodb
+      MONGODB_PORT: "27017"
+      MONGODB_DATABASE: ${MONGODB_DATABASE:-storage_service}
+      S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET is required}
+      S3_USE_PATH_STYLE: ${S3_USE_PATH_STYLE:-false}
+      S3_RETRY_MAX_ATTEMPTS: ${S3_RETRY_MAX_ATTEMPTS:-3}
+      CLAMAV_ADDRESS: clamav:3310
+      CLAMAV_TIMEOUT: ${CLAMAV_TIMEOUT:-30s}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACE_SAMPLE_RATE: ${OTEL_TRACE_SAMPLE_RATE:-0.1}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      mode: replicated
+      replicas: ${API_REPLICAS:-1}
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 5
+        window: 120s
+      resources:
+        reservations:
+          cpus: "0.10"
+          memory: 64M
+        limits:
+          cpus: "0.50"
+          memory: 256M
+      labels:
+        - traefik.enable=true
+        - traefik.docker.network=traefik-public
+        - "traefik.http.routers.storage-api.rule=Host(`${STORAGE_HOST:-storage.tasso.dev.br}`)"
+        - traefik.http.routers.storage-api.entrypoints=websecure
+        - traefik.http.routers.storage-api.tls=true
+        - traefik.http.routers.storage-api.tls.certresolver=cloudflare-resolver
+        - traefik.http.services.storage-api.loadbalancer.server.port=8080
+        - br.tasso.service=storage-api
+
+networks:
+  storage-net:
+    driver: overlay
+    attachable: false
+  traefik-public:
+    external: true
+    name: ${TRAEFIK_NETWORK_NAME:-traefik-public}
+
+volumes:
+  mongodb-data:
+    name: ${MONGODB_VOLUME_NAME:-storage-mongodb-data}
+  clamav-data:
+    name: ${CLAMAV_VOLUME_NAME:-storage-clamav-data}
+
+secrets:
+  storage_mongodb_password:
+    external: true
+  storage_s3_access_key_id:
+    external: true
+  storage_s3_secret_access_key:
+    external: true
