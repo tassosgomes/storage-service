@@ -1,0 +1,438 @@
+openapi: "3.0.3"
+info:
+  title: Storage Service API
+  version: "1.0.0"
+  description: |
+    REST microservice that abstracts S3-compatible file storage, keeps metadata
+    in MongoDB, and runs async antivirus scanning via ClamAV.
+
+    ## Authentication
+    All `/api/v1/*` endpoints require a valid **Bearer JWT** issued by **LogTo**.
+    The token must include:
+    - `sub`: caller microservice identifier
+    - `tenant_id`: tenant scope for data isolation
+    - `scope`: space-separated list (e.g. `storage:read storage:write storage:delete`)
+
+  contact:
+    name: Platform Team
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    File:
+      type: object
+      properties:
+        id:
+          type: string
+          description: ULID unique identifier
+          example: "01HZQMN6TGKMB3XZFVKR4JY0R"
+        tenantId:
+          type: string
+          example: "tenant-abc"
+        originalName:
+          type: string
+          example: "report.pdf"
+        sizeBytes:
+          type: integer
+          format: int64
+          example: 204800
+        contentType:
+          type: string
+          example: "application/pdf"
+        status:
+          type: string
+          enum: [pending_scan, clean, infected, deleted]
+          example: "clean"
+        createdAt:
+          type: string
+          format: date-time
+
+    FileList:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/File"
+        nextCursor:
+          type: string
+          description: Cursor for the next page (keyset pagination)
+        count:
+          type: integer
+
+    DownloadResponse:
+      type: object
+      properties:
+        downloadUrl:
+          type: string
+          format: uri
+          description: Presigned S3 URL valid for 15 minutes
+        expiresAt:
+          type: string
+          format: date-time
+
+    MultipartInitiateRequest:
+      type: object
+      required: [original_name, content_type, total_parts, part_size]
+      properties:
+        original_name:
+          type: string
+          example: "video.mp4"
+        content_type:
+          type: string
+          example: "video/mp4"
+        total_parts:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          example: 4
+        part_size:
+          type: integer
+          format: int64
+          description: Size of each part in bytes (max 16 MB)
+          example: 5242880
+
+    MultipartInitiateResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          example: "01HZQMN6TGKMB3XZFVKR4JY0R"
+        uploadId:
+          type: string
+          example: "abc123"
+        presignedUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+          description: One presigned PUT URL per part
+        expiresAt:
+          type: string
+          format: date-time
+
+    MultipartCompleteRequest:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          items:
+            type: object
+            required: [part_number, etag]
+            properties:
+              part_number:
+                type: integer
+                example: 1
+              etag:
+                type: string
+                example: '"a1b2c3d4"'
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "file not found"
+
+paths:
+  /health/live:
+    get:
+      summary: Liveness probe
+      security: []
+      tags: [Health]
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              example: {"status": "alive"}
+
+  /health/ready:
+    get:
+      summary: Readiness probe
+      description: Checks MongoDB, S3, and ClamAV connectivity.
+      security: []
+      tags: [Health]
+      responses:
+        "200":
+          description: All dependencies are healthy
+          content:
+            application/json:
+              example: {"status": "ready"}
+        "503":
+          description: One or more dependencies are unavailable
+          content:
+            application/json:
+              example: {"status": "not ready", "checks": {"mongodb": "ok", "s3": "unreachable"}}
+
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      security: []
+      tags: [Observability]
+      responses:
+        "200":
+          description: Prometheus text format metrics
+
+  /version:
+    get:
+      summary: Service version
+      security: []
+      tags: [Health]
+      responses:
+        "200":
+          description: Version info
+
+  /api/v1/files:
+    post:
+      summary: Upload a file (simple upload)
+      description: |
+        Uploads a file via `multipart/form-data`. The file is stored in S3 and
+        an antivirus scan job is queued. The file status starts as `pending_scan`.
+      tags: [Files]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: File uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: Missing or invalid file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+        "413":
+          description: File too large (max 100 MB for simple upload)
+
+    get:
+      summary: List files for the authenticated tenant
+      description: |
+        Returns a paginated list of files using keyset (cursor) pagination.
+        Pass `after` to fetch the next page using the `nextCursor` from the previous response.
+      tags: [Files]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending_scan, clean, infected, deleted]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: after
+          in: query
+          description: Cursor returned as `nextCursor` from the previous page
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: Filter files created at or after this date (RFC 3339)
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Filter files created at or before this date (RFC 3339)
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: File list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileList"
+        "401":
+          description: Unauthorized
+
+  /api/v1/files/{id}:
+    get:
+      summary: Get file metadata by ID
+      tags: [Files]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "401":
+          description: Unauthorized
+        "404":
+          description: File not found
+
+    delete:
+      summary: Delete a file
+      description: |
+        Requires the `storage:delete` scope. Removes the object from S3 and
+        deletes the file metadata from MongoDB.
+      tags: [Files]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: File deleted successfully
+        "401":
+          description: Unauthorized
+        "403":
+          description: Missing `storage:delete` scope
+        "404":
+          description: File not found
+
+  /api/v1/files/{id}/download:
+    get:
+      summary: Get a presigned download URL
+      description: |
+        Returns a presigned S3 URL valid for 15 minutes. The file must be in
+        `clean` status; requests for files in `pending_scan` return 409.
+      tags: [Files]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Presigned download URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadResponse"
+        "401":
+          description: Unauthorized
+        "404":
+          description: File not found
+        "409":
+          description: File is not yet clean (still scanning or infected)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "file is not clean"
+
+  /api/v1/files/multipart:
+    post:
+      summary: Initiate a multipart upload session
+      description: |
+        Creates a multipart upload session in S3 and returns presigned PUT URLs,
+        one per part. Upload each part via PUT to its URL, then call the
+        complete endpoint with the ETags returned by S3.
+      tags: [Multipart]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartInitiateRequest"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultipartInitiateResponse"
+        "400":
+          description: Invalid request (e.g. part size > 16 MB, total size > 1 GB)
+        "401":
+          description: Unauthorized
+
+  /api/v1/files/multipart/{id}/complete:
+    post:
+      summary: Complete a multipart upload
+      description: |
+        Assembles all parts in S3. Creates the file metadata and queues an
+        antivirus scan job. Returns the created file resource.
+      tags: [Multipart]
+      parameters:
+        - name: id
+          in: path
+          description: Session ID returned by the initiate endpoint
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartCompleteRequest"
+      responses:
+        "201":
+          description: Upload completed and file created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: Invalid parts list
+        "401":
+          description: Unauthorized
+        "404":
+          description: Session not found
+        "422":
+          description: Parts validation failed
+
+  /api/v1/files/multipart/{id}:
+    delete:
+      summary: Abort a multipart upload
+      description: |
+        Cancels the multipart upload session in S3 and removes the session record.
+      tags: [Multipart]
+      parameters:
+        - name: id
+          in: path
+          description: Session ID returned by the initiate endpoint
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Session aborted
+        "401":
+          description: Unauthorized
+        "404":
+          description: Session not found

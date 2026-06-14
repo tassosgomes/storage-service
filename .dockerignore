@@ -1,0 +1,51 @@
+# Git
+.git
+.gitignore
+.github
+
+# Build artifacts
+bin/
+coverage.out
+coverage.html
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
+docs/
+README.md
+*.md
+
+# CI/CD
+.golangci.yml
+
+# Env files
+.env
+.env.*
+
+# Docker
+Dockerfile
+docker-compose.yml
+docker-compose.*.yml
+.dockerignore
+
+# Temporary
+tmp/
+temp/
+*.tmp

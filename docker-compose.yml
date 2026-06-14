@@ -1,0 +1,103 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: storage-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpass
+      MONGO_INITDB_DATABASE: storage_service
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - storage-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: storage-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9002:9000"
+      - "9003:9001"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - storage-network
+
+  clamav:
+    image: clamav/clamav:latest
+    container_name: storage-clamav
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - storage-network
+
+  storage-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: storage-service
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: dev
+      AUTH_JWKS_URL: http://localhost/dummy-jwks
+      SERVER_PORT: 8080
+      SERVER_READ_TIMEOUT: 30s
+      SERVER_WRITE_TIMEOUT: 30s
+      SERVER_IDLE_TIMEOUT: 120s
+      MONGODB_URI: mongodb://admin:adminpass@mongodb:27017/storage_service?authSource=admin
+      MONGODB_DATABASE: storage_service
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_BUCKET: storage-service-uploads
+      CLAMAV_ADDRESS: clamav:3310
+      CLAMAV_TIMEOUT: 30s
+    ports:
+      - "8080:8080"
+    networks:
+      - storage-network
+
+volumes:
+  mongodb_data:
+  minio_data:
+  clamav_data:
+
+networks:
+  storage-network:
+    driver: bridge

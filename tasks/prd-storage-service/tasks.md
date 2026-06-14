@@ -23,20 +23,20 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 
 ## Tarefas
 
-- [ ] 1.0 Bootstrap do projeto Go e configuração por ambiente
-- [ ] 2.0 Setup do MongoDB, coleções e índices
-- [ ] 3.0 Containerização e health checks básicos
-- [ ] 4.0 Cliente S3-compatível com retry e presigned URLs
-- [ ] 5.0 Middleware de autenticação JWT/LogTo e extração de escopos/tenant
-- [ ] 6.0 Upload simples de arquivo (POST /api/v1/files)
-- [ ] 7.0 Download por presigned URL (GET /api/v1/files/{id}/download)
-- [ ] 8.0 Multipart upload (iniciar, completar e abortar)
-- [ ] 9.0 Consulta e listagem de metadados (GET /api/v1/files)
-- [ ] 10.0 Exclusão de arquivo (DELETE /api/v1/files/{id})
-- [ ] 11.0 Scan assíncrono de antivírus com ClamAV
-- [ ] 12.0 Observabilidade: métricas, logs estruturados e tracing
-- [ ] 13.0 Testes de integração end-to-end
-- [ ] 14.0 Documentação OpenAPI, exemplos de uso e runbook
+- [x] 1.0 Bootstrap do projeto Go e configuração por ambiente
+- [x] 2.0 Setup do MongoDB, coleções e índices
+- [x] 3.0 Containerização e health checks básicos
+- [x] 4.0 Cliente S3-compatível com retry e presigned URLs
+- [x] 5.0 Middleware de autenticação JWT/LogTo e extração de escopos/tenant
+- [x] 6.0 Upload simples de arquivo (POST /api/v1/files)
+- [x] 7.0 Download por presigned URL (GET /api/v1/files/{id}/download)
+- [x] 8.0 Multipart upload (iniciar, completar e abortar)
+- [x] 9.0 Consulta e listagem de metadados (GET /api/v1/files)
+- [x] 10.0 Exclusão de arquivo (DELETE /api/v1/files/{id})
+- [x] 11.0 Scan assíncrono de antivírus com ClamAV
+- [x] 12.0 Observabilidade: métricas, logs estruturados e tracing
+- [x] 13.0 Testes de integração end-to-end
+- [x] 14.0 Documentação OpenAPI, exemplos de uso e runbook
 
 ## Análise de Paralelização
 
