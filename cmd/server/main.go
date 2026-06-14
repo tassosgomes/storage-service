@@ -17,6 +17,8 @@ import (
 	"github.com/tasso-gomes/storage-service/internal/metadata"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
 	mup "github.com/tasso-gomes/storage-service/internal/multipart"
+	"github.com/tasso-gomes/storage-service/internal/scan"
+	"github.com/tasso-gomes/storage-service/internal/scanner"
 	"github.com/tasso-gomes/storage-service/internal/server"
 	"github.com/tasso-gomes/storage-service/internal/storage"
 	"github.com/tasso-gomes/storage-service/internal/upload"
@@ -108,9 +110,18 @@ func main() {
 	deleteHandler := api.NewDeleteHandler(deleteSvc, logger)
 	srv.RegisterDeleteRoute(authMiddleware, deleteHandler)
 
+	// Antivirus scan service and background worker
+	clamdScanner := scanner.NewClamdScanner(cfg.ClamAV.Address, cfg.ClamAV.Timeout)
+	scanSvc := scan.NewService(fileRepo, scanJobRepo, s3Client, clamdScanner, logger)
+	scanWorker := scan.NewWorker(scanJobRepo, scanSvc, logger)
+
 	// Graceful shutdown
 	done := make(chan os.Signal, 1)
 	signal.Notify(done, os.Interrupt, syscall.SIGTERM)
+
+	workerCtx, workerCancel := context.WithCancel(context.Background())
+	defer workerCancel()
+	go scanWorker.Run(workerCtx)
 
 	go func() {
 		if err := srv.Start(); err != nil {
@@ -122,6 +133,7 @@ func main() {
 	logger.Info("server running", slog.Int("pid", os.Getpid()))
 	<-done
 	logger.Info("shutdown signal received")
+	workerCancel()
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer shutdownCancel()

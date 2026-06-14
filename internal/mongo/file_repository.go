@@ -4,6 +4,7 @@ package mongo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -22,6 +23,31 @@ func NewFileRepository(db *mongo.Database) *FileRepository {
 	return &FileRepository{
 		base: NewBaseRepository[domain.File](db, "files"),
 	}
+}
+
+// GetByIDInternal retrieves a file by ID without tenant filtering.
+// Used by internal services (e.g. the scan worker) that process jobs cross-tenant.
+func (r *FileRepository) GetByIDInternal(ctx context.Context, id string) (*domain.File, error) {
+	return r.base.FindByID(ctx, id)
+}
+
+// UpdateScanResult sets the scan status, details, and optionally scanned_at.
+func (r *FileRepository) UpdateScanResult(ctx context.Context, id, tenantID, status, details string, scannedAt *time.Time) error {
+	fields := bson.M{
+		"status":       status,
+		"scan_details": details,
+	}
+	if scannedAt != nil {
+		fields["scanned_at"] = *scannedAt
+	}
+	_, err := r.base.collection.UpdateOne(ctx,
+		bson.M{"_id": id, "tenant_id": tenantID},
+		bson.M{"$set": fields},
+	)
+	if err != nil {
+		return fmt.Errorf("update scan result: %w", err)
+	}
+	return nil
 }
 
 // Create inserts a new file document.

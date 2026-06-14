@@ -26,6 +26,9 @@ func (m *mockStorage) PutObject(ctx context.Context, key string, body io.Reader,
 	_, _ = io.Copy(io.Discard, body)
 	return nil
 }
+func (m *mockStorage) GetObject(_ context.Context, _ string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), nil
+}
 func (m *mockStorage) DeleteObject(_ context.Context, _ string) error { return nil }
 func (m *mockStorage) HeadObject(_ context.Context, _ string) (*storage.ObjectInfo, error) {
 	return nil, nil

@@ -25,6 +25,7 @@ type CompletedPart struct {
 type Storage interface {
 	PutObject(ctx context.Context, key string, body io.Reader, size int64,
 		contentType, originalFilename string) error
+	GetObject(ctx context.Context, key string) (io.ReadCloser, error)
 	DeleteObject(ctx context.Context, key string) error
 	HeadObject(ctx context.Context, key string) (*ObjectInfo, error)
 	CreateMultipartUpload(ctx context.Context, key, contentType string) (uploadID string, err error)

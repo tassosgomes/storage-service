@@ -16,6 +16,7 @@ import (
 // mockS3API records calls and returns preconfigured responses.
 type mockS3API struct {
 	putObjectFn             func(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
+	getObjectFn             func(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	deleteObjectFn          func(ctx context.Context, params *s3.DeleteObjectInput, optFns ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
 	headObjectFn            func(ctx context.Context, params *s3.HeadObjectInput, optFns ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 	createMultipartUploadFn func(ctx context.Context, params *s3.CreateMultipartUploadInput, optFns ...func(*s3.Options)) (*s3.CreateMultipartUploadOutput, error)
@@ -25,6 +26,12 @@ type mockS3API struct {
 
 func (m *mockS3API) PutObject(ctx context.Context, p *s3.PutObjectInput, o ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
 	return m.putObjectFn(ctx, p, o...)
+}
+func (m *mockS3API) GetObject(ctx context.Context, p *s3.GetObjectInput, o ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
+	if m.getObjectFn != nil {
+		return m.getObjectFn(ctx, p, o...)
+	}
+	return &s3.GetObjectOutput{Body: io.NopCloser(strings.NewReader(""))}, nil
 }
 func (m *mockS3API) DeleteObject(ctx context.Context, p *s3.DeleteObjectInput, o ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
 	return m.deleteObjectFn(ctx, p, o...)
