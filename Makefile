@@ -1,9 +1,11 @@
-.PHONY: build test lint fmt run clean deps help
+.PHONY: build test lint fmt run clean deps help docker-build docker-up docker-down docker-logs
 
 # Variables
 BINARY_NAME=storage-service
 BUILD_DIR=bin
 GO=go
+DOCKER_IMAGE=storage-service
+DOCKER_TAG=latest
 
 # Build the application
 build:
@@ -49,6 +51,19 @@ build-linux:
 		-X github.com/tasso-gomes/storage-service/pkg/version.BuildTime=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 		-o $(BUILD_DIR)/$(BINARY_NAME)-linux-amd64 ./cmd/server
 
+# Docker targets
+docker-build:
+	docker build -t $(DOCKER_IMAGE):$(DOCKER_TAG) .
+
+docker-up:
+	docker compose up -d
+
+docker-down:
+	docker compose down -v
+
+docker-logs:
+	docker compose logs -f storage-service
+
 # Help
 help:
 	@echo "Available targets:"
@@ -61,4 +76,8 @@ help:
 	@echo "  clean        - Clean build artifacts"
 	@echo "  deps         - Download and tidy dependencies"
 	@echo "  build-linux  - Build for Linux amd64"
+	@echo "  docker-build - Build Docker image"
+	@echo "  docker-up    - Start Docker Compose environment"
+	@echo "  docker-down  - Stop Docker Compose environment"
+	@echo "  docker-logs  - Follow storage-service logs"
 	@echo "  help         - Show this help"
