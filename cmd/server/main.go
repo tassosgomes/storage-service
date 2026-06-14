@@ -12,6 +12,7 @@ import (
 	"github.com/tasso-gomes/storage-service/internal/api"
 	"github.com/tasso-gomes/storage-service/internal/auth"
 	"github.com/tasso-gomes/storage-service/internal/config"
+	"github.com/tasso-gomes/storage-service/internal/download"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
 	"github.com/tasso-gomes/storage-service/internal/server"
 	"github.com/tasso-gomes/storage-service/internal/storage"
@@ -81,8 +82,12 @@ func main() {
 	srv := server.New(cfg, logger)
 	srv.SetMongoPinger(mongoClient)
 
+	// Download service and handler
+	downloadSvc := download.NewService(fileRepo, s3Client)
+	downloadHandler := api.NewDownloadHandler(downloadSvc, logger)
+
 	fileHandler := api.NewFileHandler(uploadSvc, cfg.S3.Bucket, logger)
-	srv.RegisterFileRoutes(authMiddleware, fileHandler)
+	srv.RegisterFileRoutes(authMiddleware, fileHandler, downloadHandler)
 
 	// Graceful shutdown
 	done := make(chan os.Signal, 1)
