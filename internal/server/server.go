@@ -73,6 +73,20 @@ func (s *Server) setupRoutes() {
 	s.router.Get("/version", s.handleVersion)
 }
 
+// RegisterFileRoutes mounts the file API routes under /api/v1 with the
+// provided authentication middleware and file handler.
+func (s *Server) RegisterFileRoutes(authMW func(http.Handler) http.Handler, h fileHandler) {
+	s.router.Group(func(r chi.Router) {
+		r.Use(authMW)
+		r.Post("/api/v1/files", h.HandleUpload)
+	})
+}
+
+// fileHandler abstracts the file HTTP handler for router registration.
+type fileHandler interface {
+	HandleUpload(w http.ResponseWriter, r *http.Request)
+}
+
 // Start begins listening for HTTP requests.
 func (s *Server) Start() error {
 	s.logger.Info("starting http server", slog.String("addr", s.http.Addr))

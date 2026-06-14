@@ -43,6 +43,12 @@ func withAuthContext(ctx context.Context, a *AuthContext) context.Context {
 	return context.WithValue(ctx, authContextKey, a)
 }
 
+// WithTestAuthContext is a test helper that injects an AuthContext into a
+// context. Use it only in tests to simulate an authenticated request.
+func WithTestAuthContext(ctx context.Context, a *AuthContext) context.Context {
+	return withAuthContext(ctx, a)
+}
+
 // parseScopesClaim converts the JWT 'scope' claim string (space-separated) into
 // a slice of individual scope strings.
 func parseScopesClaim(raw interface{}) []string {

@@ -9,9 +9,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tasso-gomes/storage-service/internal/api"
+	"github.com/tasso-gomes/storage-service/internal/auth"
 	"github.com/tasso-gomes/storage-service/internal/config"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
 	"github.com/tasso-gomes/storage-service/internal/server"
+	"github.com/tasso-gomes/storage-service/internal/storage"
+	"github.com/tasso-gomes/storage-service/internal/upload"
 )
 
 func main() {
@@ -31,6 +35,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	// MongoDB
 	mongoClient, err := mongo.NewClient(ctx, cfg.MongoDB.URI, cfg.MongoDB.Database)
 	if err != nil {
 		logger.Error("failed to connect to mongodb", slog.String("error", err.Error()))
@@ -48,10 +53,38 @@ func main() {
 	}
 	logger.Info("database bootstrapped")
 
+	// S3 client
+	s3Client, err := storage.NewClient(ctx, &cfg.S3, logger)
+	if err != nil {
+		logger.Error("failed to create s3 client", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	logger.Info("s3 client initialized", slog.String("endpoint", cfg.S3.Endpoint))
+
+	// Repositories
+	db := mongoClient.Database()
+	fileRepo := mongo.NewFileRepository(db)
+	scanJobRepo := mongo.NewScanJobRepository(db)
+
+	// Upload service
+	uploadSvc := upload.NewService(s3Client, fileRepo, scanJobRepo, logger)
+
+	// Auth middleware
+	jwksClient, err := auth.NewJWKSClient(ctx, cfg.Auth.JWKSURL, 15*time.Minute)
+	if err != nil {
+		logger.Error("failed to initialize jwks client", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	authMiddleware := auth.Middleware(jwksClient)
+
+	// HTTP server and routes
 	srv := server.New(cfg, logger)
 	srv.SetMongoPinger(mongoClient)
 
-	// Graceful shutdown handling.
+	fileHandler := api.NewFileHandler(uploadSvc, cfg.S3.Bucket, logger)
+	srv.RegisterFileRoutes(authMiddleware, fileHandler)
+
+	// Graceful shutdown
 	done := make(chan os.Signal, 1)
 	signal.Notify(done, os.Interrupt, syscall.SIGTERM)
 

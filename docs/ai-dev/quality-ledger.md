@@ -176,3 +176,38 @@ Sugestão de melhoria no:
 - Template de Task: Nenhuma
 - Skill: Nenhuma
 
+---
+
+## [2026-06-14] | PRD: storage-service | Task: 6.0
+
+Modelo utilizado:
+(Preenchido pelo Orquestrador)
+
+### Problemas Identificados
+
+1. Categoria Técnica: Edge case ignorado
+   Severidade: Baixa
+   Fase Detectada: Revisão
+   Origem Provável: Task mal fragmentada
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Criação de file + scan_job não é atômica (sem transação MongoDB). Se o scan_job falhar, o arquivo existe sem job de scan. Tratado como não-fatal e logado; recovery manual possível. Tarefa especifica "preferencialmente em transação".
+
+2. Categoria Técnica: Teste inadequado
+   Severidade: Baixa
+   Fase Detectada: Revisão
+   Origem Provável: Task mal fragmentada
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Subtarefa 6.8 (testes de integração com MinIO/MongoDB) foi diferida para task 13.0 conforme guideline do implementer skill (Testcontainers skippable quando não seguro no ambiente atual).
+
+### Resumo da Tarefa
+
+Total de Problemas: 2
+Categoria Técnica mais frequente: Edge case ignorado / Teste inadequado
+Origem mais frequente: Task mal fragmentada
+Indício de fragilidade estrutural? Não
+Sugestão de melhoria no:
+- PRD: Nenhuma
+- TechSpec: Mencionar explicitamente se transação MongoDB é obrigatória para o par file+scan_job.
+- Template de Task: Diferenciar testes de integração obrigatórios vs opcionais na definição da subtarefa.
+- Skill: Nenhuma
+
