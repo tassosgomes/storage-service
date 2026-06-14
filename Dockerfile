@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
 FROM alpine:3.21
 
 # Install ca-certificates for HTTPS and tzdata for timezone support
-RUN apk add --no-cache ca-certificates tzdata curl netcat-openbsd
+RUN apk add --no-cache ca-certificates tzdata curl netcat-openbsd python3
 
 # Create non-root user
 RUN addgroup -g 1000 appgroup && \

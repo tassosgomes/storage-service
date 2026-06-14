@@ -65,6 +65,11 @@ load_secrets() {
     done
 }
 
+# URL-encode a string (percent-encodes characters unsafe in URI userinfo).
+urlencode() {
+    printf '%s' "$1" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=''))"
+}
+
 # Build MONGODB_URI from parts if secret storage_mongodb_password is present
 # and MONGODB_URI is not already set (e.g. overridden by env).
 build_mongodb_uri() {
@@ -72,7 +77,8 @@ build_mongodb_uri() {
         host="${MONGODB_HOST:-mongodb}"
         port="${MONGODB_PORT:-27017}"
         db="${MONGODB_DATABASE:-storage_service}"
-        export MONGODB_URI="mongodb://admin:${MONGODB_PASSWORD}@${host}:${port}/${db}?authSource=admin"
+        encoded_pass=$(urlencode "$MONGODB_PASSWORD")
+        export MONGODB_URI="mongodb://admin:${encoded_pass}@${host}:${port}/${db}?authSource=admin"
     fi
 }
 
