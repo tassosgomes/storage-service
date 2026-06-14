@@ -23,7 +23,7 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 
 ## Tarefas
 
-- [ ] 1.0 Bootstrap do projeto Go e configuração por ambiente
+- [x] 1.0 Bootstrap do projeto Go e configuração por ambiente
 - [ ] 2.0 Setup do MongoDB, coleções e índices
 - [ ] 3.0 Containerização e health checks básicos
 - [ ] 4.0 Cliente S3-compatível com retry e presigned URLs
