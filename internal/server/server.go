@@ -164,6 +164,12 @@ type deleteRouteHandler interface {
 	HandleDelete(w http.ResponseWriter, r *http.Request)
 }
 
+// Handler returns the underlying HTTP handler (the chi router).
+// Useful for integration tests that wrap the handler with httptest.Server.
+func (s *Server) Handler() http.Handler {
+	return s.router
+}
+
 // Start begins listening for HTTP requests.
 func (s *Server) Start() error {
 	s.logger.Info("starting http server", slog.String("addr", s.http.Addr))
