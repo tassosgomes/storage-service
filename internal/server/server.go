@@ -125,6 +125,19 @@ type metadataHandler interface {
 	HandleList(w http.ResponseWriter, r *http.Request)
 }
 
+// RegisterDeleteRoute mounts the file deletion route under /api/v1.
+func (s *Server) RegisterDeleteRoute(authMW func(http.Handler) http.Handler, h deleteRouteHandler) {
+	s.router.Group(func(r chi.Router) {
+		r.Use(authMW)
+		r.Delete("/api/v1/files/{id}", h.HandleDelete)
+	})
+}
+
+// deleteRouteHandler abstracts the delete HTTP handler for router registration.
+type deleteRouteHandler interface {
+	HandleDelete(w http.ResponseWriter, r *http.Request)
+}
+
 // Start begins listening for HTTP requests.
 func (s *Server) Start() error {
 	s.logger.Info("starting http server", slog.String("addr", s.http.Addr))

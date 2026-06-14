@@ -12,6 +12,7 @@ import (
 	"github.com/tasso-gomes/storage-service/internal/api"
 	"github.com/tasso-gomes/storage-service/internal/auth"
 	"github.com/tasso-gomes/storage-service/internal/config"
+	"github.com/tasso-gomes/storage-service/internal/deletion"
 	"github.com/tasso-gomes/storage-service/internal/download"
 	"github.com/tasso-gomes/storage-service/internal/metadata"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
@@ -101,6 +102,11 @@ func main() {
 	metadataSvc := metadata.NewService(fileRepo)
 	metadataHandler := api.NewMetadataHandler(metadataSvc, logger)
 	srv.RegisterMetadataRoutes(authMiddleware, metadataHandler)
+
+	// Deletion service and route
+	deleteSvc := deletion.NewService(s3Client, fileRepo, scanJobRepo, logger)
+	deleteHandler := api.NewDeleteHandler(deleteSvc, logger)
+	srv.RegisterDeleteRoute(authMiddleware, deleteHandler)
 
 	// Graceful shutdown
 	done := make(chan os.Signal, 1)
