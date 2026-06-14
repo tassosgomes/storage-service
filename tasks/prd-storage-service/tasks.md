@@ -26,7 +26,7 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 - [x] 1.0 Bootstrap do projeto Go e configuração por ambiente
 - [x] 2.0 Setup do MongoDB, coleções e índices
 - [x] 3.0 Containerização e health checks básicos
-- [ ] 4.0 Cliente S3-compatível com retry e presigned URLs
+- [x] 4.0 Cliente S3-compatível com retry e presigned URLs
 - [ ] 5.0 Middleware de autenticação JWT/LogTo e extração de escopos/tenant
 - [ ] 6.0 Upload simples de arquivo (POST /api/v1/files)
 - [ ] 7.0 Download por presigned URL (GET /api/v1/files/{id}/download)

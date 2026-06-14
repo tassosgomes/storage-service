@@ -42,11 +42,13 @@ type MongoDBConfig struct {
 
 // S3Config holds S3-compatible storage settings.
 type S3Config struct {
-	Endpoint        string `env:"S3_ENDPOINT"`
-	Region          string `env:"S3_REGION"`
-	AccessKeyID     string `env:"S3_ACCESS_KEY_ID"`
-	SecretAccessKey string `env:"S3_SECRET_ACCESS_KEY"`
-	Bucket          string `env:"S3_BUCKET"`
+	Endpoint         string `env:"S3_ENDPOINT"`
+	Region           string `env:"S3_REGION"`
+	AccessKeyID      string `env:"S3_ACCESS_KEY_ID"`
+	SecretAccessKey  string `env:"S3_SECRET_ACCESS_KEY"`
+	Bucket           string `env:"S3_BUCKET"`
+	UsePathStyle     bool   `env:"S3_USE_PATH_STYLE"`
+	RetryMaxAttempts int    `env:"S3_RETRY_MAX_ATTEMPTS"`
 }
 
 // ClamAVConfig holds ClamAV connection settings.
@@ -75,11 +77,13 @@ func Load() (*Config, error) {
 			Database: getEnv("MONGODB_DATABASE", "storage_service"),
 		},
 		S3: S3Config{
-			Endpoint:        getEnv("S3_ENDPOINT", ""),
-			Region:          getEnv("S3_REGION", "us-east-1"),
-			AccessKeyID:     getEnv("S3_ACCESS_KEY_ID", ""),
-			SecretAccessKey: getEnv("S3_SECRET_ACCESS_KEY", ""),
-			Bucket:          getEnv("S3_BUCKET", ""),
+			Endpoint:         getEnv("S3_ENDPOINT", ""),
+			Region:           getEnv("S3_REGION", "us-east-1"),
+			AccessKeyID:      getEnv("S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey:  getEnv("S3_SECRET_ACCESS_KEY", ""),
+			Bucket:           getEnv("S3_BUCKET", ""),
+			UsePathStyle:     getEnvBool("S3_USE_PATH_STYLE", false),
+			RetryMaxAttempts: getEnvInt("S3_RETRY_MAX_ATTEMPTS", 5),
 		},
 		ClamAV: ClamAVConfig{
 			Address: getEnv("CLAMAV_ADDRESS", "localhost:3310"),
@@ -163,6 +167,18 @@ func getEnvDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
 }
 
 func getEnvSlice(key string, fallback []string) []string {
