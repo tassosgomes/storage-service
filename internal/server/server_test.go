@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +55,7 @@ func TestServer_Liveness(t *testing.T) {
 	}
 }
 
-func TestServer_Readiness(t *testing.T) {
+func TestServer_Readiness_WithoutPinger(t *testing.T) {
 	cfg := newTestConfig()
 	logger := newTestLogger()
 	srv := New(cfg, logger)
@@ -73,6 +75,46 @@ func TestServer_Readiness(t *testing.T) {
 	}
 	if body["status"] != "ready" {
 		t.Errorf("expected status=ready, got %q", body["status"])
+	}
+}
+
+type mockPinger struct {
+	err error
+}
+
+func (m *mockPinger) Ping(_ context.Context) error {
+	return m.err
+}
+
+func TestServer_Readiness_WithHealthyPinger(t *testing.T) {
+	cfg := newTestConfig()
+	logger := newTestLogger()
+	srv := New(cfg, logger)
+	srv.SetMongoPinger(&mockPinger{err: nil})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/ready", nil)
+	rec := httptest.NewRecorder()
+
+	srv.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, rec.Code)
+	}
+}
+
+func TestServer_Readiness_WithUnhealthyPinger(t *testing.T) {
+	cfg := newTestConfig()
+	logger := newTestLogger()
+	srv := New(cfg, logger)
+	srv.SetMongoPinger(&mockPinger{err: errors.New("mongo down")})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/ready", nil)
+	rec := httptest.NewRecorder()
+
+	srv.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected status %d, got %d", http.StatusServiceUnavailable, rec.Code)
 	}
 }
 

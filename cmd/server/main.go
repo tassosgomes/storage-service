@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tasso-gomes/storage-service/internal/config"
+	"github.com/tasso-gomes/storage-service/internal/mongo"
 	"github.com/tasso-gomes/storage-service/internal/server"
 )
 
@@ -27,7 +28,28 @@ func main() {
 		slog.Int("port", cfg.Server.Port),
 	)
 
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	mongoClient, err := mongo.NewClient(ctx, cfg.MongoDB.URI, cfg.MongoDB.Database)
+	if err != nil {
+		logger.Error("failed to connect to mongodb", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := mongoClient.Disconnect(ctx); err != nil {
+			logger.Error("failed to disconnect from mongodb", slog.String("error", err.Error()))
+		}
+	}()
+
+	if err := mongo.BootstrapDatabase(ctx, mongoClient); err != nil {
+		logger.Error("failed to bootstrap database", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	logger.Info("database bootstrapped")
+
 	srv := server.New(cfg, logger)
+	srv.SetMongoPinger(mongoClient)
 
 	// Graceful shutdown handling.
 	done := make(chan os.Signal, 1)
@@ -44,10 +66,10 @@ func main() {
 	<-done
 	logger.Info("shutdown signal received")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer shutdownCancel()
 
-	if err := srv.Shutdown(ctx); err != nil {
+	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("shutdown error", slog.String("error", err.Error()))
 		os.Exit(1)
 	}

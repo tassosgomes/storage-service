@@ -17,12 +17,18 @@ import (
 	"github.com/tasso-gomes/storage-service/pkg/version"
 )
 
+// Pinger is an interface for health-checking external dependencies.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
 // Server wraps the HTTP server and dependencies.
 type Server struct {
-	cfg    *config.Config
-	logger *slog.Logger
-	router chi.Router
-	http   *http.Server
+	cfg         *config.Config
+	logger      *slog.Logger
+	router      chi.Router
+	http        *http.Server
+	mongoPinger Pinger
 }
 
 // New creates a new Server instance with configured routes and middlewares.
@@ -47,6 +53,11 @@ func New(cfg *config.Config, logger *slog.Logger) *Server {
 	}
 
 	return s
+}
+
+// SetMongoPinger registers the MongoDB pinger for readiness checks.
+func (s *Server) SetMongoPinger(p Pinger) {
+	s.mongoPinger = p
 }
 
 func (s *Server) setupMiddlewares() {
@@ -85,8 +96,14 @@ func (s *Server) handleLiveness(w http.ResponseWriter, _ *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]string{"status": "alive"})
 }
 
-func (s *Server) handleReadiness(w http.ResponseWriter, _ *http.Request) {
-	// TODO: verify MongoDB, S3 and ClamAV connectivity in future tasks.
+func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
+	if s.mongoPinger != nil {
+		if err := s.mongoPinger.Ping(r.Context()); err != nil {
+			s.logger.Warn("readiness check failed", slog.String("component", "mongodb"), slog.String("error", err.Error()))
+			respondJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not ready", "reason": "mongodb unreachable"})
+			return
+		}
+	}
 	respondJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }
 

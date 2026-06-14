@@ -62,3 +62,45 @@ Sugestão de melhoria no:
 - Template de Task: Nenhuma
 - Skill: Nenhuma
 
+---
+
+## [2026-06-13] | PRD: storage-service | Task: 2.0
+
+Modelo utilizado:
+(Preenchido pelo Orquestrador)
+
+### Problemas Identificados
+
+1. Categoria Técnica: Teste inadequado
+   Severidade: Média
+   Fase Detectada: Teste / Revisão
+   Origem Provável: Task mal fragmentada / Limitação do modelo
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Schema validation implementado mas sem testes que provem rejeição de documentos com campos obrigatórios faltantes. Critério de sucesso da task não está demonstrado por testes.
+
+2. Categoria Técnica: Teste inadequado
+   Severidade: Baixa
+   Fase Detectada: Teste / Revisão
+   Origem Provável: Task mal fragmentada
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Repositories específicos (FileRepository, MultipartSessionRepository, ScanJobRepository) não possuem testes dedicados. Apenas BaseRepository é testado.
+
+3. Categoria Técnica: Lógica incorreta (documentação)
+   Severidade: Baixa
+   Fase Detectada: Revisão
+   Origem Provável: Limitação do modelo
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Comentário em `pingWithRetry` diz "exponential backoff" mas implementação usa backoff linear.
+
+### Resumo da Tarefa
+
+Total de Problemas: 3
+Categoria Técnica mais frequente: Teste inadequado
+Origem mais frequente: Task mal fragmentada / Limitação do modelo
+Indício de fragilidade estrutural? Não
+Sugestão de melhoria no:
+- PRD: Nenhuma
+- TechSpec: Nenhuma
+- Template de Task: Adicionar subtarefa explícita para testes de schema validation e para testes de repositories específicos.
+- Skill: Nenhuma
+
