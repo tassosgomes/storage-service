@@ -164,3 +164,56 @@ func TestServer_Middlewares(t *testing.T) {
 		t.Errorf("expected Content-Type=application/json, got %q", ct)
 	}
 }
+
+func TestServer_Metrics_Endpoint(t *testing.T) {
+	cfg := newTestConfig()
+	logger := newTestLogger()
+	srv := New(cfg, logger)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil)
+	rec := httptest.NewRecorder()
+
+	srv.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", rec.Code)
+	}
+	ct := rec.Header().Get("Content-Type")
+	if ct == "" {
+		t.Error("expected Content-Type header on /metrics response")
+	}
+}
+
+func TestServer_Readiness_MultiPinger_AllHealthy(t *testing.T) {
+	cfg := newTestConfig()
+	logger := newTestLogger()
+	srv := New(cfg, logger)
+	srv.SetMongoPinger(&mockPinger{err: nil})
+	srv.AddReadinessPinger("s3", &mockPinger{err: nil})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/ready", nil)
+	rec := httptest.NewRecorder()
+
+	srv.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", rec.Code)
+	}
+}
+
+func TestServer_Readiness_MultiPinger_OneUnhealthy(t *testing.T) {
+	cfg := newTestConfig()
+	logger := newTestLogger()
+	srv := New(cfg, logger)
+	srv.SetMongoPinger(&mockPinger{err: nil})
+	srv.AddReadinessPinger("s3", &mockPinger{err: errors.New("s3 unreachable")})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/ready", nil)
+	rec := httptest.NewRecorder()
+
+	srv.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected status 503, got %d", rec.Code)
+	}
+}

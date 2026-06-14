@@ -17,6 +17,7 @@ import (
 	"github.com/tasso-gomes/storage-service/internal/metadata"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
 	mup "github.com/tasso-gomes/storage-service/internal/multipart"
+	"github.com/tasso-gomes/storage-service/internal/observability"
 	"github.com/tasso-gomes/storage-service/internal/scan"
 	"github.com/tasso-gomes/storage-service/internal/scanner"
 	"github.com/tasso-gomes/storage-service/internal/server"
@@ -37,6 +38,22 @@ func main() {
 		slog.String("environment", cfg.Environment),
 		slog.Int("port", cfg.Server.Port),
 	)
+
+	// OpenTelemetry tracing setup
+	tracingShutdown, err := observability.SetupTracing(context.Background(), observability.TracerConfig{
+		ServiceName:  "storage-service",
+		OTLPEndpoint: cfg.Observability.OTLPEndpoint,
+		SampleRate:   cfg.Observability.TraceSampleRate,
+	})
+	if err != nil {
+		logger.Error("failed to setup tracing", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	defer func() {
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutCancel()
+		_ = tracingShutdown(shutCtx)
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -86,6 +103,19 @@ func main() {
 	// HTTP server and routes
 	srv := server.New(cfg, logger)
 	srv.SetMongoPinger(mongoClient)
+
+	// S3 readiness: try a HeadObject on a well-known sentinel key.
+	srv.AddReadinessPinger("s3", observability.NewFuncPinger(func(ctx context.Context) error {
+		_, err := s3Client.HeadObject(ctx, ".ping")
+		// A "not found" response means S3 is reachable (just no such key).
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		return nil
+	}))
+
+	// ClamAV readiness: TCP dial to clamd.
+	srv.AddReadinessPinger("clamav", observability.NewClamdPinger(cfg.ClamAV.Address, 3*time.Second))
 
 	// Download service and handler
 	downloadSvc := download.NewService(fileRepo, s3Client)
@@ -148,4 +178,27 @@ func newLogger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
+}
+
+// isNotFound returns true for S3 "key not found" errors which indicate
+// S3 is reachable but the sentinel object doesn't exist — this is OK for a ping.
+func isNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return contains(s, "NoSuchKey") || contains(s, "NotFound") || contains(s, "404")
+}
+
+func contains(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || len(s) > 0 && stringContains(s, sub))
+}
+
+func stringContains(s, sub string) bool {
+	for i := 0; i <= len(s)-len(sub); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
 }

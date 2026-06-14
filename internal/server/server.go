@@ -12,8 +12,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/tasso-gomes/storage-service/internal/config"
+	"github.com/tasso-gomes/storage-service/internal/observability"
 	"github.com/tasso-gomes/storage-service/pkg/version"
 )
 
@@ -24,21 +28,31 @@ type Pinger interface {
 
 // Server wraps the HTTP server and dependencies.
 type Server struct {
-	cfg         *config.Config
-	logger      *slog.Logger
-	router      chi.Router
-	http        *http.Server
-	mongoPinger Pinger
+	cfg      *config.Config
+	logger   *slog.Logger
+	router   chi.Router
+	http     *http.Server
+	metrics  *observability.Metrics
+	registry *prometheus.Registry
+	pingers  map[string]Pinger
 }
 
 // New creates a new Server instance with configured routes and middlewares.
 func New(cfg *config.Config, logger *slog.Logger) *Server {
 	r := chi.NewRouter()
 
+	// Use a dedicated per-server registry so multiple instances (e.g. in tests)
+	// don't conflict on the process-global prometheus.DefaultRegisterer.
+	reg := prometheus.NewRegistry()
+	m := observability.NewMetrics(reg)
+
 	s := &Server{
-		cfg:    cfg,
-		logger: logger,
-		router: r,
+		cfg:      cfg,
+		logger:   logger,
+		router:   r,
+		metrics:  m,
+		registry: reg,
+		pingers:  make(map[string]Pinger),
 	}
 
 	s.setupMiddlewares()
@@ -57,17 +71,29 @@ func New(cfg *config.Config, logger *slog.Logger) *Server {
 
 // SetMongoPinger registers the MongoDB pinger for readiness checks.
 func (s *Server) SetMongoPinger(p Pinger) {
-	s.mongoPinger = p
+	s.pingers["mongodb"] = p
+}
+
+// AddReadinessPinger registers an additional dependency pinger for the readiness check.
+func (s *Server) AddReadinessPinger(name string, p Pinger) {
+	s.pingers[name] = p
+}
+
+// Metrics returns the Prometheus metrics registry for use by service layers.
+func (s *Server) Metrics() *observability.Metrics {
+	return s.metrics
 }
 
 func (s *Server) setupMiddlewares() {
 	s.router.Use(middleware.RequestID)
 	s.router.Use(middleware.Recoverer)
 	s.router.Use(middleware.Timeout(60 * time.Second))
+	s.router.Use(observability.MetricsMiddleware(s.metrics))
 	s.router.Use(requestLogger(s.logger))
 }
 
 func (s *Server) setupRoutes() {
+	s.router.Handle("/metrics", promhttp.HandlerFor(s.registry, promhttp.HandlerOpts{}))
 	s.router.Get("/health/live", s.handleLiveness)
 	s.router.Get("/health/ready", s.handleReadiness)
 	s.router.Get("/version", s.handleVersion)
@@ -162,12 +188,27 @@ func (s *Server) handleLiveness(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
-	if s.mongoPinger != nil {
-		if err := s.mongoPinger.Ping(r.Context()); err != nil {
-			s.logger.Warn("readiness check failed", slog.String("component", "mongodb"), slog.String("error", err.Error()))
-			respondJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not ready", "reason": "mongodb unreachable"})
-			return
+	checks := make(map[string]string)
+	allOK := true
+
+	for name, p := range s.pingers {
+		if err := p.Ping(r.Context()); err != nil {
+			s.logger.Warn("readiness check failed",
+				slog.String("component", name), slog.String("error", err.Error()))
+			checks[name] = "unreachable"
+			allOK = false
+		} else {
+			checks[name] = "ok"
 		}
+	}
+
+	if !allOK {
+		type notReadyResp struct {
+			Status string            `json:"status"`
+			Checks map[string]string `json:"checks"`
+		}
+		respondJSON(w, http.StatusServiceUnavailable, notReadyResp{Status: "not ready", Checks: checks})
+		return
 	}
 	respondJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }
@@ -191,17 +232,37 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
 			defer func() {
+				spanCtx := traceFromContext(r.Context())
 				logger.Info("http request",
 					slog.String("method", r.Method),
 					slog.String("path", r.URL.Path),
 					slog.Int("status", ww.Status()),
 					slog.Int("bytes", ww.BytesWritten()),
-					slog.String("duration", time.Since(start).String()),
+					slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 					slog.String("request_id", middleware.GetReqID(r.Context())),
+					slog.String("trace_id", spanCtx.traceID),
+					slog.String("span_id", spanCtx.spanID),
 				)
 			}()
 
 			next.ServeHTTP(ww, r)
 		})
+	}
+}
+
+type spanInfo struct {
+	traceID string
+	spanID  string
+}
+
+func traceFromContext(ctx context.Context) spanInfo {
+	span := trace.SpanFromContext(ctx)
+	if !span.IsRecording() {
+		return spanInfo{}
+	}
+	sc := span.SpanContext()
+	return spanInfo{
+		traceID: sc.TraceID().String(),
+		spanID:  sc.SpanID().String(),
 	}
 }

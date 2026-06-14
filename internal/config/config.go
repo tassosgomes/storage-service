@@ -12,12 +12,19 @@ import (
 
 // Config holds all application configuration.
 type Config struct {
-	Environment string `env:"ENVIRONMENT"`
-	Server      ServerConfig
-	Auth        AuthConfig
-	MongoDB     MongoDBConfig
-	S3          S3Config
-	ClamAV      ClamAVConfig
+	Environment   string `env:"ENVIRONMENT"`
+	Server        ServerConfig
+	Auth          AuthConfig
+	MongoDB       MongoDBConfig
+	S3            S3Config
+	ClamAV        ClamAVConfig
+	Observability ObservabilityConfig
+}
+
+// ObservabilityConfig holds OpenTelemetry and metrics configuration.
+type ObservabilityConfig struct {
+	OTLPEndpoint    string  `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	TraceSampleRate float64 `env:"OTEL_TRACE_SAMPLE_RATE"`
 }
 
 // ServerConfig holds HTTP server settings.
@@ -88,6 +95,10 @@ func Load() (*Config, error) {
 		ClamAV: ClamAVConfig{
 			Address: getEnv("CLAMAV_ADDRESS", "localhost:3310"),
 			Timeout: getEnvDuration("CLAMAV_TIMEOUT", 30*time.Second),
+		},
+		Observability: ObservabilityConfig{
+			OTLPEndpoint:    getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
+			TraceSampleRate: getEnvFloat("OTEL_TRACE_SAMPLE_RATE", 1.0),
 		},
 	}
 
@@ -187,4 +198,16 @@ func getEnvSlice(key string, fallback []string) []string {
 		return fallback
 	}
 	return strings.Split(v, ",")
+}
+
+func getEnvFloat(key string, fallback float64) float64 {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return fallback
+	}
+	return f
 }

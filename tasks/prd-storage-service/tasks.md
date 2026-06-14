@@ -34,7 +34,7 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 - [x] 9.0 Consulta e listagem de metadados (GET /api/v1/files)
 - [x] 10.0 Exclusão de arquivo (DELETE /api/v1/files/{id})
 - [x] 11.0 Scan assíncrono de antivírus com ClamAV
-- [ ] 12.0 Observabilidade: métricas, logs estruturados e tracing
+- [x] 12.0 Observabilidade: métricas, logs estruturados e tracing
 - [ ] 13.0 Testes de integração end-to-end
 - [ ] 14.0 Documentação OpenAPI, exemplos de uso e runbook
 
