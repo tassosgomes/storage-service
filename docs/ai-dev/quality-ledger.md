@@ -263,3 +263,31 @@ Sugestão de melhoria no:
 - Template de Task: Diferenciar testes de integração obrigatórios vs opcionais.
 - Skill: Nenhuma
 
+---
+
+## [2026-06-14] | PRD: storage-service | Task: 9.0
+
+Modelo utilizado:
+(Preenchido pelo Orquestrador)
+
+### Problemas Identificados
+
+1. Categoria Técnica: Teste inadequado
+   Severidade: Baixa
+   Fase Detectada: Revisão
+   Origem Provável: Task mal fragmentada
+   Necessitou Reimplementação Significativa? Não
+   Descrição: Subtarefa 9.8 (testes de integração com MongoDB validando isolamento) diferida para task 13.0.
+
+### Resumo da Tarefa
+
+Total de Problemas: 1
+Categoria Técnica mais frequente: Teste inadequado
+Origem mais frequente: Task mal fragmentada
+Indício de fragilidade estrutural? Não
+Sugestão de melhoria no:
+- PRD: Nenhuma
+- TechSpec: Nenhuma
+- Template de Task: Diferenciar testes de integração obrigatórios vs opcionais.
+- Skill: Nenhuma
+

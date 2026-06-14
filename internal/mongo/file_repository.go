@@ -7,6 +7,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/tasso-gomes/storage-service/internal/domain"
 )
@@ -71,4 +72,49 @@ func (r *FileRepository) ListPaginated(ctx context.Context, tenantID string, sta
 		filter["status"] = status
 	}
 	return r.base.ListPaginated(ctx, filter, skip, limit)
+}
+
+// ListByFilter returns files for a tenant matching the given filter using
+// keyset pagination on _id (ULID, descending order).
+func (r *FileRepository) ListByFilter(ctx context.Context, tenantID string, f domain.FileListFilter) ([]domain.File, error) {
+	filter := bson.M{"tenant_id": tenantID}
+	if f.Status != "" {
+		filter["status"] = f.Status
+	}
+
+	dateFilter := bson.M{}
+	if f.From != nil {
+		dateFilter["$gte"] = *f.From
+	}
+	if f.To != nil {
+		dateFilter["$lte"] = *f.To
+	}
+	if len(dateFilter) > 0 {
+		filter["created_at"] = dateFilter
+	}
+
+	if f.After != "" {
+		filter["_id"] = bson.M{"$lt": f.After}
+	}
+
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+
+	opts := options.Find().
+		SetSort(bson.D{{Key: "_id", Value: -1}}).
+		SetLimit(limit)
+
+	cur, err := r.base.collection.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, fmt.Errorf("list by filter: %w", err)
+	}
+	defer cur.Close(ctx)
+
+	var results []domain.File
+	if err := cur.All(ctx, &results); err != nil {
+		return nil, fmt.Errorf("decode list results: %w", err)
+	}
+	return results, nil
 }

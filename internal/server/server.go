@@ -110,6 +110,21 @@ type multipartHandler interface {
 	HandleAbort(w http.ResponseWriter, r *http.Request)
 }
 
+// RegisterMetadataRoutes mounts the file metadata query routes under /api/v1.
+func (s *Server) RegisterMetadataRoutes(authMW func(http.Handler) http.Handler, h metadataHandler) {
+	s.router.Group(func(r chi.Router) {
+		r.Use(authMW)
+		r.Get("/api/v1/files", h.HandleList)
+		r.Get("/api/v1/files/{id}", h.HandleGetByID)
+	})
+}
+
+// metadataHandler abstracts the metadata HTTP handler for router registration.
+type metadataHandler interface {
+	HandleGetByID(w http.ResponseWriter, r *http.Request)
+	HandleList(w http.ResponseWriter, r *http.Request)
+}
+
 // Start begins listening for HTTP requests.
 func (s *Server) Start() error {
 	s.logger.Info("starting http server", slog.String("addr", s.http.Addr))
