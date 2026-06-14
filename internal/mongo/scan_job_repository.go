@@ -63,15 +63,12 @@ func (r *ScanJobRepository) ClaimNextPending(ctx context.Context) (*domain.ScanJ
 
 // UpdateStatus updates status, attempts and error message.
 func (r *ScanJobRepository) UpdateStatus(ctx context.Context, id, status, errMsg string, attempts int) error {
-	update := bson.M{
-		"$set": bson.M{
-			"status":        status,
-			"error_message": errMsg,
-			"updated_at":    time.Now().UTC(),
-			"attempts":      attempts,
-		},
-	}
-	return r.base.UpdateFields(ctx, id, update)
+	return r.base.UpdateFields(ctx, id, bson.M{
+		"status":        status,
+		"error_message": errMsg,
+		"updated_at":    time.Now().UTC(),
+		"attempts":      attempts,
+	})
 }
 
 // Delete removes a scan job by ID.

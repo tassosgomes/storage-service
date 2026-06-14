@@ -88,7 +88,7 @@ func (s *ClamdScanner) Scan(ctx context.Context, r io.Reader) (ScanResult, error
 		return ScanResult{}, fmt.Errorf("read clamd response: %w", err)
 	}
 
-	return parseClamdResponse(strings.TrimSpace(string(respBuf[:n])))
+	return parseClamdResponse(strings.Trim(string(respBuf[:n]), "\x00\r\n\t "))
 }
 
 // parseClamdResponse interprets a clamd scan result line.

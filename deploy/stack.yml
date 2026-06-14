@@ -34,7 +34,7 @@ services:
         br.tasso.service: storage-clamav
 
   api:
-    image: ${STORAGE_IMAGE:-tassosgomes/storage:0.1.0}
+    image: ${STORAGE_IMAGE:-tassosgomes/storage:0.1.1}
     networks:
       - storage-net
       - traefik-public
