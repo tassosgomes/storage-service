@@ -93,6 +93,23 @@ type downloadHandler interface {
 	HandleDownload(w http.ResponseWriter, r *http.Request)
 }
 
+// RegisterMultipartRoutes mounts the multipart upload routes under /api/v1.
+func (s *Server) RegisterMultipartRoutes(authMW func(http.Handler) http.Handler, h multipartHandler) {
+	s.router.Group(func(r chi.Router) {
+		r.Use(authMW)
+		r.Post("/api/v1/files/multipart", h.HandleInitiate)
+		r.Post("/api/v1/files/multipart/{id}/complete", h.HandleComplete)
+		r.Delete("/api/v1/files/multipart/{id}", h.HandleAbort)
+	})
+}
+
+// multipartHandler abstracts the multipart upload HTTP handler for router registration.
+type multipartHandler interface {
+	HandleInitiate(w http.ResponseWriter, r *http.Request)
+	HandleComplete(w http.ResponseWriter, r *http.Request)
+	HandleAbort(w http.ResponseWriter, r *http.Request)
+}
+
 // Start begins listening for HTTP requests.
 func (s *Server) Start() error {
 	s.logger.Info("starting http server", slog.String("addr", s.http.Addr))

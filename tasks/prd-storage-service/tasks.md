@@ -30,7 +30,7 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 - [x] 5.0 Middleware de autenticação JWT/LogTo e extração de escopos/tenant
 - [x] 6.0 Upload simples de arquivo (POST /api/v1/files)
 - [x] 7.0 Download por presigned URL (GET /api/v1/files/{id}/download)
-- [ ] 8.0 Multipart upload (iniciar, completar e abortar)
+- [x] 8.0 Multipart upload (iniciar, completar e abortar)
 - [ ] 9.0 Consulta e listagem de metadados (GET /api/v1/files)
 - [ ] 10.0 Exclusão de arquivo (DELETE /api/v1/files/{id})
 - [ ] 11.0 Scan assíncrono de antivírus com ClamAV

@@ -14,6 +14,7 @@ import (
 	"github.com/tasso-gomes/storage-service/internal/config"
 	"github.com/tasso-gomes/storage-service/internal/download"
 	"github.com/tasso-gomes/storage-service/internal/mongo"
+	mup "github.com/tasso-gomes/storage-service/internal/multipart"
 	"github.com/tasso-gomes/storage-service/internal/server"
 	"github.com/tasso-gomes/storage-service/internal/storage"
 	"github.com/tasso-gomes/storage-service/internal/upload"
@@ -88,6 +89,12 @@ func main() {
 
 	fileHandler := api.NewFileHandler(uploadSvc, cfg.S3.Bucket, logger)
 	srv.RegisterFileRoutes(authMiddleware, fileHandler, downloadHandler)
+
+	// Multipart upload service and routes
+	multipartRepo := mongo.NewMultipartSessionRepository(db)
+	multipartSvc := mup.NewService(s3Client, multipartRepo, fileRepo, scanJobRepo, logger)
+	multipartHandler := api.NewMultipartHandler(multipartSvc, cfg.S3.Bucket, logger)
+	srv.RegisterMultipartRoutes(authMiddleware, multipartHandler)
 
 	// Graceful shutdown
 	done := make(chan os.Signal, 1)
