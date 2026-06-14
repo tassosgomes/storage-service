@@ -36,7 +36,7 @@ Testes de integração end-to-end com Testcontainers e documentação OpenAPI/ru
 - [x] 11.0 Scan assíncrono de antivírus com ClamAV
 - [x] 12.0 Observabilidade: métricas, logs estruturados e tracing
 - [x] 13.0 Testes de integração end-to-end
-- [ ] 14.0 Documentação OpenAPI, exemplos de uso e runbook
+- [x] 14.0 Documentação OpenAPI, exemplos de uso e runbook
 
 ## Análise de Paralelização
 
